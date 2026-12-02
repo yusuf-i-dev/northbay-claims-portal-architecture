@@ -58,7 +58,7 @@ A WAF, CloudFront, an app-level audit log and backup copies in a second Region c
 
 ## Console views
 
-The settings chosen above, as they appear in the AWS console. Nothing was left running.
+The settings chosen above, as they appear in the AWS console.
 
 ![RDS storage autoscaling turned on, with a maximum storage threshold](console/rds-storage-autoscaling.png)
 

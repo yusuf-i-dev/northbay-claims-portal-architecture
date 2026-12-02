@@ -39,6 +39,6 @@ Full write-up: [docs/part1-traditional.md](docs/part1-traditional.md)
 
 ```
 docs/         write-ups for each part, plus the business case
-docs/console/ console views of chosen settings (nothing left running)
+docs/console/ console views of chosen settings
 diagrams/     exported diagrams
 ```
