@@ -16,13 +16,17 @@ Route 53 points the site at an Application Load Balancer, which spreads traffic 
 
 Anything slow, like claim PDFs and emails, goes on an SQS queue, and a separate worker tier picks it up. The workers are EC2 instances in their own Auto Scaling group, so they scale out on the queue backlog instead of on web traffic. That way a backlog never slows down the site. If a job fails a few times in a row, say a damaged photo that can't be turned into a PDF, SQS moves it to a dead-letter queue. It stops retrying forever, nothing gets lost, and a CloudWatch alarm notifies the team through SNS.
 
-Photos go straight from the browser to S3 with a short-lived upload link (presigned URL), so the servers never carry them. Claims are stored in RDS PostgreSQL with a standby copy in the second AZ. Logins and recent claim status sit in ElastiCache. Coverage checks go over a Site-to-Site VPN to the policy administration system, which stays in Northbay's data center. Both VPN tunnels are set up, so one can go down without cutting the link. Once a claim is saved, a worker sends it to the core claims system over the same VPN. If that system is down, the job waits in the queue and the portal keeps taking claims. SES sends the emails. CloudWatch handles metrics and alarms (with SNS sending the alerts), and CloudTrail records AWS activity.
+Photos go straight from the browser to S3 with a short-lived upload link (presigned URL), so the servers never carry them. Claims are stored in RDS PostgreSQL with a standby copy in the second AZ. Logins and recent claim status sit in ElastiCache. Coverage checks go over a Site-to-Site VPN to the policy administration system, which stays in Northbay's data center. Both VPN tunnels are set up, so one can go down without cutting the link. Once a claim is saved, a worker sends it to the core claims system over the same VPN. If that system is down, the job waits in the queue and the portal keeps taking claims.
 
-The numbered arrows follow one claim all the way through, from the DNS lookup (1) to the handoff to the core claims system (12).
+Status changes come from the core claims system, where adjusters work the claim. Each update comes back over the VPN into a second queue, an SQS FIFO queue. The claim number is the message group, which keeps updates for the same claim in order. A worker writes the new status to RDS, then updates the cache. If there's a new status, the cache already has it before anyone even refreshes. Each cached status has a 5-minute TTL, so if a cache update ever gets missed, the next read pulls it from RDS.
+
+SES sends the emails. CloudWatch handles metrics and alarms (with SNS sending the alerts), and CloudTrail records AWS activity.
+
+The numbered arrows follow one claim all the way through, from the DNS lookup (1) to the handoff to the core claims system (12), and the status update that comes back from it (13).
 
 ## Scaling the database (vertical)
 
-I weighed scaling the database out horizontally, with read replicas or sharding, but it adds complexity the team doesn't need for a first migration, and the cache already handles most of the reads. My approach was to scale up vertically instead. It starts on db.m7g.large (2 vCPU, 8 GB). For peak season (hurricane season, June to November) it moves to xlarge (4 vCPU, 16 GB), and to 2xlarge if it still needs more.
+I weighed scaling the database out horizontally, with read replicas or sharding, but it adds complexity the team doesn't need for a first migration, and the cache already handles most of the reads. My approach was to scale up vertically instead. It starts on db.m7g.large (2 vCPU, 8 GB). For peak season (April to November, to cover hail and hurricane season together) it moves to xlarge (4 vCPU, 16 GB), and to 2xlarge if it still needs more.
 
 During a vertical scale-up, there's a short failover (about 1 to 2 minutes) while the standby takes over. So it's done in the maintenance window before peak season, when traffic is low, not in the middle of a catastrophe event when claims are increasing rapidly. Storage autoscaling stays on so the disk can't fill up.
 
@@ -69,5 +73,7 @@ The settings chosen above, as they appear in the AWS console.
 ![Target tracking policy on average CPU at 50%](console/asg-cpu-policy.png)
 
 ![Scheduled action that raises the minimum once a hurricane watch is issued](console/asg-scheduled-action.png)
+
+![SQS FIFO queue for claim status updates from the core claims system](console/sqs-status-queue-fifo.png)
 
 Next: Part 2, serverless (in progress)
