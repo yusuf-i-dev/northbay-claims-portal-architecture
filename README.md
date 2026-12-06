@@ -29,7 +29,8 @@ I went with a replatform rather than a rebuild. Northbay's engineers already run
 - Photos go straight from the browser to S3 with a short-lived upload link (presigned URL). That alone fixes the upload timeouts.
 - Sessions live in ElastiCache, so scaling in doesn't log anyone out.
 - The core claims system stays on-prem. A worker sends each new claim to it over a Site-to-Site VPN, so if that system is down, claims wait in the queue and the portal keeps taking them.
-- While the servers scale out horizontally, the database scales up vertically. RDS Multi-AZ moves to a bigger instance in the maintenance window before hurricane season, since each resize causes a 1 to 2 minute failover.
+- Status updates come back from the core claims system over the VPN into an SQS FIFO queue, which keeps each claim's updates in order. A worker writes them to RDS and the cache, so status checks never have to reach the on-prem system.
+- While the servers scale out horizontally, the database scales up vertically. RDS Multi-AZ moves to a bigger instance in April, in the maintenance window before hail and hurricane season. Each resize causes a 1 to 2 minute failover, so it never happens during a surge.
 
 One thing I'm still weighing: the design uses one NAT gateway per AZ. AWS also offers a regional NAT gateway that covers every AZ on its own, which would be simpler to run. The cost comparison in Part 2 will look at whether it's worth switching.
 
