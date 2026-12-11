@@ -31,4 +31,4 @@ The core claims system stays in the Southeast data center, reached over a Site-t
 
 At peak, no uploads fail because of load. On cost, leadership gets a clear monthly estimate for normal and surge months, and spend follows demand.
 
-Next: [Part 1, traditional design](part1-traditional.md)
+Next: [Traditional design](part1-traditional.md)

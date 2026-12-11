@@ -16,10 +16,11 @@ Full business case: [docs/business-case.md](docs/business-case.md)
 
 | | Approach | Status |
 |---|---|---|
-| Part 1 | Traditional: same app moved onto EC2 with Auto Scaling (replatform) | [Done](docs/part1-traditional.md) |
-| Part 2 | Serverless version of the same portal on Lambda, API Gateway and DynamoDB. Ends with a cost comparison against Part 1. | In progress |
+| Traditional | Same app moved onto EC2 with Auto Scaling (replatform) | [Done](docs/part1-traditional.md) |
+| Serverless | The same portal rebuilt on Lambda, API Gateway and DynamoDB | [Done](docs/part2-serverless.md) |
+| Comparison | How the two designs compare on performance, cost and running them, and which one I'd pick | [Done](docs/part3-comparison.md) |
 
-## Part 1: traditional design
+## Traditional design
 
 I went with a replatform rather than a rebuild. Northbay's engineers already run servers and relational databases, and the June 1 deadline doesn't move. So the app goes over mostly as-is, and only the parts that break under a surge get changed.
 
@@ -32,14 +33,38 @@ I went with a replatform rather than a rebuild. Northbay's engineers already run
 - Status updates come back from the core claims system over the VPN into an SQS FIFO queue, which keeps each claim's updates in order. A worker writes them to RDS and the cache, so status checks never have to reach the on-prem system.
 - While the servers scale out horizontally, the database scales up vertically. RDS Multi-AZ moves to a bigger instance in April, in the maintenance window before hail and hurricane season. Each resize causes a 1 to 2 minute failover, so it never happens during a surge.
 
-One thing I'm still weighing: the design uses one NAT gateway per AZ. AWS also offers a regional NAT gateway that covers every AZ on its own, which would be simpler to run. The cost comparison in Part 2 will look at whether it's worth switching.
+The design uses one NAT gateway per AZ. A regional NAT gateway costs the same with two AZs but is simpler to run, so it's a later switch for operations, not savings.
 
 Full write-up: [docs/part1-traditional.md](docs/part1-traditional.md)
+
+## Serverless design
+
+![Option B: serverless design](diagrams/option-b-serverless.png)
+
+The same portal rebuilt serverless, as the longer-term option once the team has serverless skills. There are no servers to size or patch, and the code only runs when someone is using the portal.
+
+### Key design decisions
+
+- CloudFront is the only front door to the web app and the API, with WAF on it. The web app sits in a private S3 bucket, and API calls go through CloudFront to an HTTP API on API Gateway.
+- Policyholders and adjusters sign in with Cognito. API Gateway checks the token before any code runs.
+- Small single-purpose Lambda functions save claims to DynamoDB in on-demand mode, so there's no database to resize before peak season.
+- Step Functions runs each claim's lifecycle. The coverage check happens after the claim is acknowledged, so a slow policy system never holds up a new claim.
+- The hand-off to the core claims system goes through an SQS queue with a maximum concurrency set on the queue trigger. Lambda can scale far past what the on-prem system can take, so I capped it on purpose.
+- Only the two functions that call on-prem run in a VPC, and they reach AWS services through VPC endpoints. No NAT gateways.
+
+Full write-up: [docs/part2-serverless.md](docs/part2-serverless.md)
+
+## Comparison and analysis
+
+Serverless saves roughly $10,000 a year in running cost, since Northbay is quiet most of the year. That's small next to the cost of a rebuild. I'd replatform first to make June 1, then move to serverless one piece at a time. Photo processing and status checks would move first.
+
+Full comparison: [docs/part3-comparison.md](docs/part3-comparison.md)
 
 ## Repo layout
 
 ```
-docs/         write-ups for each part, plus the business case
+docs/         write-ups for each design, the comparison and the business case
 docs/console/ console views of chosen settings
+docs/cost/    AWS Pricing Calculator estimates
 diagrams/     exported diagrams
 ```
