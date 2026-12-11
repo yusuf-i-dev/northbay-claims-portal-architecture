@@ -1,4 +1,4 @@
-# Part 1: traditional design
+# Traditional design
 
 ## Background
 
@@ -6,7 +6,7 @@ Northbay Mutual is a regional insurer. Customers use the claims portal to file a
 
 Right now it runs on-premises in Northbay's own data center, as it always has, on servers provisioned for peak load with one database. When those surges hit, the uploads time out and the whole site slows down. The rest of the year, on a normal 800-claim day, those servers mostly sit idle.
 
-I went with a replatform, not a rebuild. Same app, moved to AWS, with changes focused only on the surge-related issues. I took the team's existing skills and experience into account. Northbay's engineers already run servers and relational databases, so EC2 and RDS PostgreSQL build on what they know. With only a short window before hurricane season starts on June 1, this is the lowest-risk route to go live. Part 2 starts over with a serverless design for the same business case and compares the two at the end.
+I went with a replatform, not a rebuild. Same app, moved to AWS, with changes focused only on the surge-related issues. I took the team's existing skills and experience into account. Northbay's engineers already run servers and relational databases, so EC2 and RDS PostgreSQL build on what they know. With only a short window before hurricane season starts on June 1, this is the lowest-risk route to go live. The [serverless design](part2-serverless.md) rebuilds the same portal from scratch, and the [comparison](part3-comparison.md) weighs the two.
 
 ## Architecture overview
 
@@ -16,7 +16,7 @@ Route 53 points the site at an Application Load Balancer, which spreads traffic 
 
 Anything slow, like claim PDFs and emails, goes on an SQS queue, and a separate worker tier picks it up. The workers are EC2 instances in their own Auto Scaling group, so they scale out on the queue backlog instead of on web traffic. That way a backlog never slows down the site. If a job fails a few times in a row, say a damaged photo that can't be turned into a PDF, SQS moves it to a dead-letter queue. It stops retrying forever, nothing gets lost, and a CloudWatch alarm notifies the team through SNS.
 
-Photos go straight from the browser to S3 with a short-lived upload link (presigned URL), so the servers never carry them. Claims are stored in RDS PostgreSQL with a standby copy in the second AZ. Logins and recent claim status sit in ElastiCache. Coverage checks go over a Site-to-Site VPN to the policy administration system, which stays in Northbay's data center. Both VPN tunnels are set up, so one can go down without cutting the link. Once a claim is saved, a worker sends it to the core claims system over the same VPN. If that system is down, the job waits in the queue and the portal keeps taking claims.
+Photos go straight from the browser to S3 with a short-lived upload link (presigned URL), so the servers never carry them. Claims are stored in RDS PostgreSQL with a standby copy in the second AZ. Urgent claims sit at the top of each adjuster's queue. Logins and recent claim status sit in ElastiCache. Coverage checks go over a Site-to-Site VPN to the policy administration system, which stays in Northbay's data center. Both VPN tunnels are set up, so one can go down without cutting the link. Once a claim is saved, a worker sends it to the core claims system over the same VPN. If that system is down, the job waits in the queue and the portal keeps taking claims.
 
 Status changes come from the core claims system, where adjusters work the claim. Each update comes back over the VPN into a second queue, an SQS FIFO queue. The claim number is the message group, which keeps updates for the same claim in order. A worker writes the new status to RDS, then updates the cache. If there's a new status, the cache already has it before anyone even refreshes. Each cached status has a 5-minute TTL, so if a cache update ever gets missed, the next read pulls it from RDS.
 
@@ -76,4 +76,4 @@ The settings chosen above, as they appear in the AWS console.
 
 ![SQS FIFO queue for claim status updates from the core claims system](console/sqs-status-queue-fifo.png)
 
-Next: Part 2, serverless (in progress)
+Next: [Serverless design](part2-serverless.md)
