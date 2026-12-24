@@ -12,7 +12,7 @@ The core claims system, a vendor platform, and the policy administration system 
 
 ![Option B: serverless design](../diagrams/option-b-serverless.png)
 
-Route 53 points the site at CloudFront, and AWS WAF on CloudFront checks every request before it gets any further. The web app itself is static files in a private S3 bucket that only CloudFront can read. Policyholders and adjusters sign in with Cognito and get a token. The two are in separate Cognito groups, and each one only sees what their group allows. Every API call carries that token through CloudFront to API Gateway, which rejects any call without a valid token before any code runs.
+Route 53 points the site at CloudFront, and AWS WAF on CloudFront checks every request before it gets any further. The web app itself is static files in a private S3 bucket that only CloudFront can read. Policyholders and adjusters sign in with Cognito and get a token. The two are in separate Cognito groups, and each one only sees what their group allows. Every API call carries that token through CloudFront to a regional REST API on API Gateway, which rejects any call without a valid token before any code runs. The API only answers requests that came through CloudFront ([Keeping the API behind CloudFront](#keeping-the-api-behind-cloudfront)).
 
 API Gateway calls small, single-purpose Lambda functions. When a claim comes in, a function saves it to DynamoDB and the claim number shows on screen right away. Then it starts a claim workflow in Step Functions, which sends the acknowledgment email through SES within a minute. Status checks take the same path and read straight from DynamoDB. At this volume DynamoDB answers in milliseconds, so there's no separate cache to run or keep in sync. Urgent claims sit at the top of each adjuster's queue, because priority is part of the key the queue is sorted on.
 
@@ -50,10 +50,29 @@ There are no CPU or memory graphs to watch. Instead, CloudWatch alarms on each f
 
 **Cold starts.** A new copy of a function starts with a short pause before its first request runs, which is well within the one-minute SLO for acknowledging a claim. If load testing shows slow first responses at the start of a surge, the fix is provisioned concurrency, which keeps warm copies ready but adds to the bill even when idle.
 
+## Data retention and protection
+
+Claim records stay in DynamoDB and photos stay in S3 for 7 years after a claim closes.
+
+- **Claim records.** Deletion protection is on. AWS Backup also keeps monthly backups in a locked vault for 7 years.
+- **Photos.** S3 Object Lock is on in compliance mode, so photos can't be deleted until 7 years after the claim closes. Older photos move to cheaper storage.
+
+## If the Region goes down
+
+The business case only asks for surviving an Availability Zone. If all of us-east-2 goes down, the plan is a pilot light in us-east-1 (N. Virginia). Claims, photos and user accounts are copied there all the time. The on-call engineer confirms the outage, deploys the rest from code and switches the API over to us-east-1.
+
+The target is to be back within 4 hours, and the last few claims and photos could be lost. Northbay still has to approve that. The call center takes claims until the portal is back. The full failover needs to be tested before go-live, and again before each peak season.
+
+## Keeping the API behind CloudFront
+
+API Gateway has its own public URL. Anyone who found it could call the API directly and skip WAF.
+
+So CloudFront adds a secret header to every request, and a second WAF on the API blocks anything that doesn't have it. AWS WAF doesn't work with HTTP APIs, so this design uses a REST API. It costs more per call, but the estimate is under $100 extra in a CAT month.
+
 ## Security
 
 Everything comes in through CloudFront, where AWS WAF stops any one address from flooding the site. Every API call needs a valid Cognito token, and policyholders can only see their own claims.
 
-Each Lambda function has its own IAM role with only the permissions it needs. Data is encrypted in transit and at rest, and photo upload links expire after a few minutes. CloudTrail logs and the app's own audit log go to an S3 bucket with Object Lock, so the app team can't edit or delete them. Claim records and photos are kept for 7 years.
+Each Lambda function has its own IAM role with only the permissions it needs. Data is encrypted in transit and at rest, and photo upload links expire after a few minutes. CloudTrail logs and the app's own audit log go to an S3 bucket with Object Lock, so the app team can't edit or delete them. Claim records and photos are kept for 7 years, as covered in [Data retention and protection](#data-retention-and-protection).
 
 Next: [Comparison and analysis](part3-comparison.md)

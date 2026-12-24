@@ -16,7 +16,7 @@ States set deadlines to acknowledge a claim (7 calendar days in Florida, 15 days
 
 - Scale for a 20x surge and back down after it
 - Acknowledge every claim automatically, within 1 minute even at peak
-- 99.9% monthly availability across at least 2 Availability Zones; a slow or offline core system never blocks new claims
+- 99.9% monthly availability across at least 2 Availability Zones; a slow or offline core system never blocks new claims. Losing a whole Region is planned for separately in each design.
 - No claim or photo lost once it's acknowledged
 - Personal and financial data encrypted at rest and in transit, least-privilege access, and every user and admin action in a log the app team can't edit or delete
 - A normal month costs a fraction of a surge month
@@ -25,7 +25,7 @@ Everything above is in place at cutover on June 1, except the full user audit lo
 
 ## Constraints
 
-The core claims system stays in the Southeast data center, reached over a Site-to-Site VPN. The AWS Region is us-east-2 (Ohio). The team knows servers and SQL databases well and has less serverless experience. Records are kept for 7 years. Cutover has to happen before hurricane season starts on June 1.
+The core claims system stays in the Southeast data center, reached over a Site-to-Site VPN. The AWS Region is us-east-2 (Ohio). The team knows servers and SQL databases well and has less serverless experience. Claim records and photos are kept for 7 years after a claim closes. The compliance team needs to confirm the exact rule for each state. Cutover has to happen before hurricane season starts on June 1.
 
 ## How success is measured
 

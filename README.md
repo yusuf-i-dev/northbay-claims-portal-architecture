@@ -14,11 +14,11 @@ Full business case: [docs/business-case.md](docs/business-case.md)
 
 ## The designs
 
-| | Approach | Status |
-|---|---|---|
-| Traditional | Same app moved onto EC2 with Auto Scaling (replatform) | [Done](docs/part1-traditional.md) |
-| Serverless | The same portal rebuilt on Lambda, API Gateway and DynamoDB | [Done](docs/part2-serverless.md) |
-| Comparison | How the two designs compare on performance, cost and running them, and which one I'd pick | [Done](docs/part3-comparison.md) |
+| Document | What it covers |
+|---|---|
+| [Traditional design](docs/part1-traditional.md) | Same app moved onto EC2 with Auto Scaling (replatform) |
+| [Serverless design](docs/part2-serverless.md) | The same portal rebuilt on Lambda, API Gateway and DynamoDB |
+| [Comparison and analysis](docs/part3-comparison.md) | How the two designs compare on performance, cost and running them, and which one I recommend |
 
 ## Traditional design
 
@@ -45,7 +45,7 @@ The same portal rebuilt serverless, as the longer-term option once the team has 
 
 ### Key design decisions
 
-- CloudFront is the only front door to the web app and the API, with WAF on it. The web app sits in a private S3 bucket, and API calls go through CloudFront to an HTTP API on API Gateway.
+- CloudFront is the only front door to the web app and the API, with WAF on it. The web app sits in a private S3 bucket, and API calls go through CloudFront to a regional REST API on API Gateway that only accepts requests from CloudFront.
 - Policyholders and adjusters sign in with Cognito. API Gateway checks the token before any code runs.
 - Small single-purpose Lambda functions save claims to DynamoDB in on-demand mode, so there's no database to resize before peak season.
 - Step Functions runs each claim's lifecycle. The coverage check happens after the claim is acknowledged, so a slow policy system never holds up a new claim.
@@ -59,6 +59,22 @@ Full write-up: [docs/part2-serverless.md](docs/part2-serverless.md)
 Serverless saves roughly $10,000 a year in running cost, since Northbay is quiet most of the year. That's small next to the cost of a rebuild. I'd replatform first to make June 1, then move to serverless one piece at a time. Photo processing and status checks would move first.
 
 Full comparison: [docs/part3-comparison.md](docs/part3-comparison.md)
+
+## Reliability and security
+
+Where to find these in each design.
+
+| Topic | Traditional | Serverless |
+|---|---|---|
+| Keeping claim records and photos for 7 years | [Data retention and protection](docs/part1-traditional.md#data-retention-and-protection) | [Data retention and protection](docs/part2-serverless.md#data-retention-and-protection) |
+| Losing a whole Region | [If the Region goes down](docs/part1-traditional.md#if-the-region-goes-down) | [If the Region goes down](docs/part2-serverless.md#if-the-region-goes-down) |
+| Blocking direct calls that skip CloudFront | [Keeping the load balancer behind CloudFront](docs/part1-traditional.md#keeping-the-load-balancer-behind-cloudfront-phase-2) | [Keeping the API behind CloudFront](docs/part2-serverless.md#keeping-the-api-behind-cloudfront) |
+
+## Updates
+
+- **Dec 24, 2026:** Added data retention, Region recovery and API protection. The serverless design moved from an HTTP API to a REST API, and its diagram now shows the recovery Region. The traditional diagram now shows Cognito sign-in.
+- **Dec 11, 2026:** Added the serverless design and the comparison.
+- **Dec 5, 2026:** Added the claim status update path and moved the database scale-up to April.
 
 ## Repo layout
 
