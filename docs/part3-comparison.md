@@ -35,6 +35,8 @@ That saving alone won't pay for a rebuild. The bigger win is having no servers t
 
 These are rough estimates. Prices are AWS's on-demand rates for us-east-2 (Ohio), last checked December 11, 2026, and rounded. A normal month is about 24,000 claims and 2.4 TB of new photos. A CAT month is about 240,000 claims and 24 TB.
 
+These totals don't include the second Region, the second WAF, the higher price of a REST API or photo storage building up over 7 years. The biggest known extra is copying user accounts to a second Region, about $3,000 a year. Both designs would pay it, so the gap between them stays about the same.
+
 Every line for a normal month is in the AWS Pricing Calculator:
 
 - Traditional design (about $1,537): https://calculator.aws/#/estimate?id=910cffd8b4a299ddf5148d2d2e8e6120ec4f1b81

@@ -16,7 +16,7 @@ Route 53 points the site at an Application Load Balancer, which spreads traffic 
 
 Anything slow, like claim PDFs and emails, goes on an SQS queue, and a separate worker tier picks it up. The workers are EC2 instances in their own Auto Scaling group, so they scale out on the queue backlog instead of on web traffic. That way a backlog never slows down the site. If a job fails a few times in a row, say a damaged photo that can't be turned into a PDF, SQS moves it to a dead-letter queue. It stops retrying forever, nothing gets lost, and a CloudWatch alarm notifies the team through SNS.
 
-Photos go straight from the browser to S3 with a short-lived upload link (presigned URL), so the servers never carry them. Claims are stored in RDS PostgreSQL with a standby copy in the second AZ. Urgent claims sit at the top of each adjuster's queue. Logins and recent claim status sit in ElastiCache. Coverage checks go over a Site-to-Site VPN to the policy administration system, which stays in Northbay's data center. Both VPN tunnels are set up, so one can go down without cutting the link. Once a claim is saved, a worker sends it to the core claims system over the same VPN. If that system is down, the job waits in the queue and the portal keeps taking claims.
+Photos go straight from the browser to S3 with a short-lived upload link (presigned URL), so the servers never carry them. Claims are stored in RDS PostgreSQL with a standby copy in the second AZ. Urgent claims sit at the top of each adjuster's queue. Policyholders and adjusters sign in with Cognito. Their sessions and recent claim status sit in ElastiCache. Coverage checks go over a Site-to-Site VPN to the policy administration system, which stays in Northbay's data center. Both VPN tunnels are set up, so one can go down without cutting the link. Once a claim is saved, a worker sends it to the core claims system over the same VPN. If that system is down, the job waits in the queue and the portal keeps taking claims.
 
 Status changes come from the core claims system, where adjusters work the claim. Each update comes back over the VPN into a second queue, an SQS FIFO queue. The claim number is the message group, which keeps updates for the same claim in order. A worker writes the new status to RDS, then updates the cache. If there's a new status, the cache already has it before anyone even refreshes. Each cached status has a 5-minute TTL, so if a cache update ever gets missed, the next read pulls it from RDS.
 
@@ -52,13 +52,30 @@ Sessions are kept in ElastiCache, so the servers are stateless. Any server can t
 
 **Complexity.** The database resize is one setting, but each resize causes a failover of about 1 to 2 minutes, up before peak and down after, so both happen in the maintenance window. The servers have to be stateless, and two groups mean two sets of scaling rules to watch. The upside is, apart from the pre-hurricane step, nobody has to touch them during a surge.
 
+## Data retention and protection
+
+Claim records stay in RDS and photos stay in S3 for 7 years after a claim closes.
+
+- **Claim records.** Deletion protection is on. AWS Backup also keeps monthly backups in a locked vault for 7 years.
+- **Photos.** S3 Object Lock is on in compliance mode, so photos can't be deleted until 7 years after the claim closes. Older photos move to cheaper storage.
+
+## If the Region goes down
+
+The business case only asks for surviving an Availability Zone. If all of us-east-2 goes down, the plan is backup and restore into us-east-1 (N. Virginia). Database backups, photos and user accounts are copied there, and the servers are rebuilt from code. The target is to be back within 4 hours with no more than 15 minutes of claims lost. Northbay still has to approve that.
+
+These copies come in Phase 2. Until then, a Region outage means the portal is down until us-east-2 comes back, and claims go to the call center.
+
 ## Security
 
 Only the load balancer is public. The servers, database and cache sit in private subnets, and each layer's security group only lets in the layer in front of it. Traffic is HTTPS at the load balancer and TLS from there to the servers, database and cache. RDS, ElastiCache and S3 are encrypted at rest. The servers use IAM roles instead of access keys, and the database password lives in Secrets Manager.
 
-Upload links expire in a few minutes, only work for that claim's folder, and only accept photos and PDFs under a set size. CloudTrail logs go to an S3 bucket with Object Lock, so the app team can't change them, and claim records and photos are kept for 7 years.
+Upload links expire in a few minutes, only work for that claim's folder, and only accept photos and PDFs under a set size. CloudTrail logs go to an S3 bucket with Object Lock, so the app team can't change them. Claim records and photos are kept for 7 years, as covered in [Data retention and protection](#data-retention-and-protection).
 
-A WAF, CloudFront, an app-level audit log and backup copies in a second Region come in Phase 2, planned for late Q4, after hurricane season ends on November 30. I left them out of the first cutover to keep the June 1 date safe and so the front door doesn't change during peak claim volume.
+A WAF, CloudFront, an app-level audit log and backup copies in a second Region ([If the Region goes down](#if-the-region-goes-down)) come in Phase 2, planned for late Q4, after hurricane season ends on November 30. I left them out of the first cutover to keep the June 1 date safe and so the front door doesn't change during peak claim volume.
+
+### Keeping the load balancer behind CloudFront (Phase 2)
+
+Once CloudFront goes in front, it adds a secret header to every request. A WAF rule on the load balancer blocks anything without that header, so nobody can skip CloudFront.
 
 ## Console views
 
